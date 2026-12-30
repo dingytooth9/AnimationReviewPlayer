@@ -10,16 +10,16 @@ function New-IconImage([int]$s) {
   $tile.AddArc(0, 0, $r, $r, 180, 90); $tile.AddArc(64 - $r, 0, $r, $r, 270, 90); $tile.AddArc(64 - $r, 64 - $r, $r, $r, 0, 90); $tile.AddArc(0, 64 - $r, $r, $r, 90, 90); $tile.CloseFigure()
   $g.FillPath((New-Object Drawing.SolidBrush (Get-Color '#1f2122')), $tile)
   if (-not $mid) { $grid = New-Object Drawing.Pen (Get-Color '#34383a'), 0.6; foreach ($i in 16, 32, 48) { $g.DrawLine($grid, $i, 0, $i, 64); $g.DrawLine($grid, 0, $i, 64, $i) } }
-  $play = [Drawing.PointF[]]@((New-Object Drawing.PointF 18, 11), (New-Object Drawing.PointF 54, 32), (New-Object Drawing.PointF 18, 53))
-  $orange = Get-Color '#ff9a1f'; $edge = New-Object Drawing.Pen $orange, 6; $edge.LineJoin = 'Round'
+  $play = [Drawing.PointF[]]@((New-Object Drawing.PointF 21.5, 9), (New-Object Drawing.PointF 48.5, 23), (New-Object Drawing.PointF 21.5, 37))
+  $orange = Get-Color '#d97757'; $edge = New-Object Drawing.Pen $orange, 6; $edge.LineJoin = 'Round'
   $g.FillPolygon((New-Object Drawing.SolidBrush $orange), $play); $g.DrawPolygon($edge, $play)
   # Each curve: start, two handles, end
-  $curves = @(@('#2f8dff', 7, 23, 30, 23, 32, 46, 57, 46), @('#2fd157', 7, 35, 22, 22, 38, 48, 57, 31), @('#ff3b30', 7, 47, 30, 47, 32, 17, 57, 17))
-  $w = if ($small) { 3.6 } elseif ($mid) { 2.9 } else { 2.3 }; $gap = if ($small) { 0 } elseif ($mid) { 1 } else { 1.3 }
+  $curves = @(@('#2f8dff', 8, 44, 34, 42, 30, 59, 56, 57.5), @('#2fd157', 8, 51, 22, 38, 42, 64, 56, 51), @('#ff3b30', 8, 57.5, 34, 59, 30, 42, 56, 44))
+  $w = if ($small) { 3.2 } elseif ($mid) { 2.5 } else { 2 }; $gap = if ($small) { 0 } elseif ($mid) { 0.5 } else { 0.9 }
   foreach ($c in $curves) {
     $under = New-Object Drawing.Pen (Get-Color '#1f2122'), ($w + $gap); $line = New-Object Drawing.Pen (Get-Color $c[0]), $w
     foreach ($p in $under, $line) { $p.StartCap = 'Round'; $p.EndCap = 'Round'; $g.DrawBezier($p, $c[1], $c[2], $c[3], $c[4], $c[5], $c[6], $c[7], $c[8]) }
-    if (-not $mid) { foreach ($k in 1, 7) { $g.FillEllipse((New-Object Drawing.SolidBrush (Get-Color $c[0])), $c[$k] - 2.5, $c[$k + 1] - 2.5, 5, 5) } }
+    if (-not $mid) { foreach ($k in 1, 7) { $g.FillEllipse((New-Object Drawing.SolidBrush (Get-Color $c[0])), $c[$k] - 2.1, $c[$k + 1] - 2.1, 4.2, 4.2) } }
   }
   $g.Dispose()
   $o = New-Object Drawing.Bitmap $s, $s; $g = [Drawing.Graphics]::FromImage($o); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'; $g.CompositingMode = 'SourceCopy'

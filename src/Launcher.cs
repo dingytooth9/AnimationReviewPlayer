@@ -4,6 +4,9 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 static class Launcher
@@ -37,6 +40,7 @@ static class Launcher
             string extra = Environment.GetEnvironmentVariable("ARP_EXTRA_FLAGS");   // used by automated tests
             if (!string.IsNullOrEmpty(extra)) line += " " + extra;
             Process.Start(new ProcessStartInfo(browser, line) { UseShellExecute = false });
+            KeepIconSharp();
         }
         catch (Exception e) { Tell("The app could not start: " + e.Message); }
     }
@@ -50,6 +54,43 @@ static class Launcher
                 if (!string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root, app))) return Path.Combine(root, app);
         return null;
     }
+
+    // The browser gives its window a tiny icon that Windows then stretches on the taskbar. This puts the full-size one on
+    // instead. The icon only lasts while the program that loaded it runs, so one launcher stays until the last window closes.
+    static void KeepIconSharp()
+    {
+        bool first; using (new Mutex(true, "AnimationReviewPlayer.Icon", out first))
+        {
+            if (!first) return;   // the launcher already running looks after every window
+            SetProcessDPIAware();
+            IntPtr self = GetModuleHandle(null), small = LoadImage(self, (IntPtr)32512, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0), big = LoadImage(self, (IntPtr)32512, 1, GetSystemMetrics(11), GetSystemMetrics(12), 0);
+            if (small == IntPtr.Zero || big == IntPtr.Zero) return;
+            for (DateTime end = DateTime.UtcNow.AddSeconds(20); DateTime.UtcNow < end; Thread.Sleep(400))
+            {
+                bool any = false;
+                EnumWindows((h, l) =>
+                {
+                    StringBuilder t = new StringBuilder(80); GetWindowText(h, t, 80); if (t.ToString() != Name) return true;
+                    GetClassName(h, t, 80); if (!t.ToString().StartsWith("Chrome_WidgetWin")) return true;
+                    any = true; SetIcon(h, 0, small); SetIcon(h, 1, big); return true;
+                }, IntPtr.Zero);
+                if (any) end = DateTime.UtcNow.AddSeconds(2);
+            }
+        }
+    }
+    static void SetIcon(IntPtr h, int kind, IntPtr icon)
+    {
+        IntPtr now; if (SendMessageTimeout(h, 0x7F, (IntPtr)kind, IntPtr.Zero, 2, 200, out now) != IntPtr.Zero && now != icon) SendMessageTimeout(h, 0x80, (IntPtr)kind, icon, 2, 200, out now);
+    }
+    delegate bool EachWindow(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow f, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadImage(IntPtr module, IntPtr id, uint type, int w, int h, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int m, IntPtr w, IntPtr l, int flags, int ms, out IntPtr result);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
 
     static void Tell(string text) { MessageBox.Show(text, Name, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
 }

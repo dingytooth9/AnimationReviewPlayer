@@ -19,7 +19,7 @@ static class Setup
 {
     const string Name = "Animation Review Player", Exe = Name + ".exe", Key = "AnimationReviewPlayer";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Key, OpenWithKey = @"Software\Classes\Applications\" + Exe;
-    static readonly string[] Files = { Exe, "index.html", "icon.ico" };
+    static readonly string[] Files = { Exe, "index.html", "app.ico" };   // app.ico was icon.ico before 1.1.1; the new name stops Windows showing its saved copy of the old picture
     static readonly string[] Types = { ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".png", ".jpg", ".jpeg", ".webp", ".gif" };
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
     static string Data { get { return Path.Combine(Local, Name, "Data"); } }
@@ -52,8 +52,9 @@ static class Setup
         if (import != null) Import(Path.GetFullPath(import));
         Directory.CreateDirectory(dir);
         foreach (string f in Files)
-            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(f)) using (FileStream o = File.Create(Path.Combine(dir, f))) s.CopyTo(o);
-        string self = Assembly.GetExecutingAssembly().Location, un = Path.Combine(dir, "Uninstall.exe"), exe = Path.Combine(dir, Exe), icon = Path.Combine(dir, "icon.ico");
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(f)) using (FileStream o = Create(Path.Combine(dir, f))) s.CopyTo(o);
+        string self = Assembly.GetExecutingAssembly().Location, un = Path.Combine(dir, "Uninstall.exe"), exe = Path.Combine(dir, Exe), icon = Path.Combine(dir, "app.ico");
+        if (File.Exists(un)) File.Delete(Path.Combine(dir, OldIcon));
         File.Copy(self, un, true);
         Shortcut(StartLink, exe, dir, icon);
         if (desktop) Shortcut(DesktopLink, exe, dir, icon);
@@ -74,6 +75,15 @@ static class Setup
             k.SetValue("EstimatedSize", (int)(new DirectoryInfo(dir).GetFiles().Sum(f => f.Length) / 1024), RegistryValueKind.DWord);
             k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // tell Explorer to redraw the icons
+    }
+
+    const string OldIcon = "icon.ico";
+    [System.Runtime.InteropServices.DllImport("shell32.dll")] static extern void SHChangeNotify(int e, uint flags, IntPtr a, IntPtr b);
+    static FileStream Create(string file)
+    {
+        // The program stays running for a moment after its last window closes.
+        for (int i = 0; ; i++) try { return File.Create(file); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; if (i > 30) throw new Exception("Close every " + Name + " window first, then run this again."); Thread.Sleep(150); }
     }
 
     static void Import(string from)
@@ -122,8 +132,8 @@ static class Setup
             data = Directory.Exists(Data) && MessageBox.Show("Also delete all your notes, drawings and the stored copies of your clips?\n\nThis cannot be undone. Your original videos are not touched.\nChoose No to keep them for later.", Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
         // Only delete the files this program installed, never whatever else is in the folder.
-        foreach (string f in Files.Concat(new[] { "Uninstall.exe" }))
-            for (int i = 0; ; i++) try { File.Delete(Path.Combine(dir, f)); break; } catch (Exception) { if (i > 20) throw; Thread.Sleep(150); }
+        foreach (string f in Files.Concat(new[] { "Uninstall.exe", OldIcon }))
+            for (int i = 0; ; i++) try { File.Delete(Path.Combine(dir, f)); break; } catch (Exception) { if (i > 40) throw; Thread.Sleep(150); }
         if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
         foreach (string l in new[] { StartLink, DesktopLink }) if (File.Exists(l)) File.Delete(l);
         Registry.CurrentUser.DeleteSubKeyTree(OpenWithKey, false); Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);

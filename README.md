@@ -1,10 +1,12 @@
+<img src="assets/icon.png" width="96" alt="">
+
 # Animation Review Player
 
 A Windows video player for animators. Step through a shot frame by frame, press **Draw**, sketch on the frame and leave yourself notes. Everything stays on your computer: no account, no uploads.
 
 ## Install
 
-1. Download [AnimationReviewPlayer-Setup-1.1.0.exe](../../raw/HEAD/AnimationReviewPlayer-Setup-1.1.0.exe).
+1. Download [AnimationReviewPlayer-Setup-1.1.1.exe](../../raw/HEAD/AnimationReviewPlayer-Setup-1.1.1.exe).
 2. Run it. It installs for you only and does not need administrator rights.
 3. Start **Animation Review Player** from the Start menu. To play a video from Explorer, right-click it and choose **Open with**.
 
@@ -37,7 +39,7 @@ The page's security policy blocks all network access. The launcher allows it to 
 **Moving from an older copy:** close it, then run the installer with the location of its `data` folder:
 
 ```powershell
-& ".\AnimationReviewPlayer-Setup-1.1.0.exe" "/import=C:\path\to\old\data"
+& ".\AnimationReviewPlayer-Setup-1.1.1.exe" "/import=C:\path\to\old\data"
 ```
 
 ## Build
@@ -55,7 +57,7 @@ The installer is written to `dist\`. The version number is in `VERSION`.
 | `app/index.html` | The whole app |
 | `src/Launcher.cs` | Opens the app in its own window |
 | `src/Setup.cs` | Installer and uninstaller |
-| `assets/` | Icon and the script that draws it |
+| `assets/` | Icon (`icon.png` is the full-size picture) and the script that draws it |
 
 ## License
 

@@ -1,18 +1,37 @@
-# Draws assets/icon.ico (play triangle with a drawn stroke). Only needed when changing the icon.
+# Draws assets/icon.ico and assets/icon.png: an orange play button with red, green and blue animation curves (X, Y, Z).
+# Only needed when changing the icon. Every size Windows asks for at 100% to 250% display scaling is drawn on its own, so none is stretched.
 Add-Type -AssemblyName System.Drawing
-$sizes = 256, 64, 48, 32, 16
-$images = foreach ($s in $sizes) {
-  $b = New-Object Drawing.Bitmap $s, $s; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'; $k = $s / 64.0; $g.ScaleTransform($k, $k)
-  $p = New-Object Drawing.Drawing2D.GraphicsPath; $r = 28
-  $p.AddArc(0, 0, $r, $r, 180, 90); $p.AddArc(64 - $r, 0, $r, $r, 270, 90); $p.AddArc(64 - $r, 64 - $r, $r, $r, 0, 90); $p.AddArc(0, 64 - $r, $r, $r, 90, 90); $p.CloseFigure()
-  $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml('#1f2122'))), $p)
-  $g.FillPolygon((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml('#ffb43b'))), [Drawing.PointF[]]@((New-Object Drawing.PointF 20, 14), (New-Object Drawing.PointF 50, 32), (New-Object Drawing.PointF 20, 50)))
-  $pen = New-Object Drawing.Pen ([Drawing.ColorTranslator]::FromHtml('#5cc8ff')), 5; $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
-  $g.DrawBezier($pen, 11, 53, 24, 42, 36, 58, 53, 46); $g.Dispose()
-  $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Png); , $m.ToArray()
+function Get-Color($hex) { [Drawing.ColorTranslator]::FromHtml($hex) }
+function New-IconImage([int]$s) {
+  $over = [Math]::Max(1, [Math]::Min(8, [Math]::Floor(2048 / $s))); $big = $s * $over
+  $b = New-Object Drawing.Bitmap $big, $big; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'; $g.ScaleTransform($big / 64.0, $big / 64.0)
+  $small = $s -le 24; $mid = $s -le 48
+  $tile = New-Object Drawing.Drawing2D.GraphicsPath; $r = 28
+  $tile.AddArc(0, 0, $r, $r, 180, 90); $tile.AddArc(64 - $r, 0, $r, $r, 270, 90); $tile.AddArc(64 - $r, 64 - $r, $r, $r, 0, 90); $tile.AddArc(0, 64 - $r, $r, $r, 90, 90); $tile.CloseFigure()
+  $g.FillPath((New-Object Drawing.SolidBrush (Get-Color '#1f2122')), $tile)
+  if (-not $mid) { $grid = New-Object Drawing.Pen (Get-Color '#34383a'), 0.6; foreach ($i in 16, 32, 48) { $g.DrawLine($grid, $i, 0, $i, 64); $g.DrawLine($grid, 0, $i, 64, $i) } }
+  $play = [Drawing.PointF[]]@((New-Object Drawing.PointF 18, 11), (New-Object Drawing.PointF 54, 32), (New-Object Drawing.PointF 18, 53))
+  $orange = Get-Color '#ff9a1f'; $edge = New-Object Drawing.Pen $orange, 6; $edge.LineJoin = 'Round'
+  $g.FillPolygon((New-Object Drawing.SolidBrush $orange), $play); $g.DrawPolygon($edge, $play)
+  # Each curve: start, two handles, end
+  $curves = @(@('#2f8dff', 7, 23, 30, 23, 32, 46, 57, 46), @('#2fd157', 7, 35, 22, 22, 38, 48, 57, 31), @('#ff3b30', 7, 47, 30, 47, 32, 17, 57, 17))
+  $w = if ($small) { 3.6 } elseif ($mid) { 2.9 } else { 2.3 }; $gap = if ($small) { 0 } elseif ($mid) { 1 } else { 1.3 }
+  foreach ($c in $curves) {
+    $under = New-Object Drawing.Pen (Get-Color '#1f2122'), ($w + $gap); $line = New-Object Drawing.Pen (Get-Color $c[0]), $w
+    foreach ($p in $under, $line) { $p.StartCap = 'Round'; $p.EndCap = 'Round'; $g.DrawBezier($p, $c[1], $c[2], $c[3], $c[4], $c[5], $c[6], $c[7], $c[8]) }
+    if (-not $mid) { foreach ($k in 1, 7) { $g.FillEllipse((New-Object Drawing.SolidBrush (Get-Color $c[0])), $c[$k] - 2.5, $c[$k + 1] - 2.5, 5, 5) } }
+  }
+  $g.Dispose()
+  $o = New-Object Drawing.Bitmap $s, $s; $g = [Drawing.Graphics]::FromImage($o); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'; $g.CompositingMode = 'SourceCopy'
+  $a = New-Object Drawing.Imaging.ImageAttributes; $a.SetWrapMode('TileFlipXY')
+  $g.DrawImage($b, (New-Object Drawing.Rectangle 0, 0, $s, $s), 0, 0, $big, $big, 'Pixel', $a); $g.Dispose(); $b.Dispose()
+  $m = New-Object IO.MemoryStream; $o.Save($m, [Drawing.Imaging.ImageFormat]::Png); $o.Dispose(); , $m.ToArray()
 }
+$sizes = 256, 128, 96, 80, 72, 64, 60, 48, 40, 36, 32, 30, 24, 20, 16
+$images = foreach ($s in $sizes) { , (New-IconImage $s) }
 $o = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $o
 $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count); $at = 6 + 16 * $sizes.Count
 for ($i = 0; $i -lt $sizes.Count; $i++) { $d = $sizes[$i] % 256; $w.Write([byte]$d); $w.Write([byte]$d); $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$images[$i].Length); $w.Write([uint32]$at); $at += $images[$i].Length }
-foreach ($d in $images) { $w.Write($d) }
+foreach ($d in $images) { $w.Write([byte[]]$d) }
 [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'icon.ico'), $o.ToArray())
+[IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'icon.png'), [byte[]](New-IconImage 1024))

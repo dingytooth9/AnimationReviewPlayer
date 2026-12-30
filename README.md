@@ -6,7 +6,7 @@ A Windows video player for animators. Step through a shot frame by frame, press 
 
 ## Install
 
-1. Download [AnimationReviewPlayer-Setup-1.1.2.exe](../../raw/HEAD/AnimationReviewPlayer-Setup-1.1.2.exe).
+1. Download [AnimationReviewPlayer-Setup-1.1.3.exe](../../raw/HEAD/AnimationReviewPlayer-Setup-1.1.3.exe).
 2. Run it. It installs for you only and does not need administrator rights.
 3. Start **Animation Review Player** from the Start menu. To play a video from Explorer, right-click it and choose **Open with**.
 
@@ -17,7 +17,7 @@ Needs Windows 10 or 11 with Microsoft Edge (included with Windows) or Google Chr
 ## What it does
 
 - **Play:** your opened videos listed beside the picture, frame stepping, mouse-wheel scrubbing, loop ranges, 0.1× to 4× speed, custom first frame number, image sequences.
-- **Draw:** tapered brush, pen, eraser, shapes, text, laser pointer, eyedropper, copy and paste between frames, ghosting, tracing paper.
+- **Draw:** tapered brush and pen with adjustable smoothing, eraser, shapes, text, laser pointer, eyedropper, copy and paste between frames, ghosting, tracing paper.
 - **Notes:** tied to frames, with a done tick and pasted pictures.
 - **Compare:** side by side, A/B, wipe, overlay and difference.
 - **Export:** MP4 with drawings, marked-up frames, an illustrated report, CSV, or a full backup.
@@ -39,7 +39,7 @@ The page's security policy blocks all network access. The launcher allows it to 
 **Moving from an older copy:** close it, then run the installer with the location of its `data` folder:
 
 ```powershell
-& ".\AnimationReviewPlayer-Setup-1.1.2.exe" "/import=C:\path\to\old\data"
+& ".\AnimationReviewPlayer-Setup-1.1.3.exe" "/import=C:\path\to\old\data"
 ```
 
 ## Build

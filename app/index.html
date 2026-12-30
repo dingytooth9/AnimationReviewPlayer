@@ -113,6 +113,15 @@ body.player{--r:0px}body.player:not(.present){--l:250px}body.player.nolist{--l:0
 :fullscreen .player :is(header,#timebar,#bar){z-index:2;transition:opacity .2s}
 .player.idle :is(header,#timebar,#bar){opacity:0;pointer-events:none}.player.idle #ink{cursor:none!important}
 #exports{display:grid;gap:8px;margin-bottom:14px}
+#pGear{width:min(340px,calc(100vw - 12px));gap:10px;padding:14px;max-height:min(70vh,calc(100vh - 110px))}
+#pGear .brushRow{display:grid;grid-template-columns:98px minmax(50px,1fr) 46px;gap:6px}
+#pGear input[type=range]{width:100%;cursor:pointer}
+#pGear input[type=checkbox]{accent-color:var(--accent)}
+#pGear output{color:var(--accent);text-align:right;font-variant-numeric:tabular-nums}
+#pGear .brushHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pGear .brushHeading button{font-size:12px;height:24px}
+#pGear .brushFooter{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--dim);padding-bottom:10px;border-bottom:1px solid var(--line)}
+#brushPreview{width:100%;height:88px;display:block;background:#17191a;border-radius:5px;touch-action:none;cursor:crosshair;outline:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -132,7 +141,7 @@ body.player{--r:0px}body.player:not(.present){--l:250px}body.player.nolist{--l:0
   <button class="i" data-tool="pen" data-i="pen" title="Pen, even width (B again)"></button>
   <button class="i" data-tool="erase" data-i="erase" title="Eraser (E)"></button>
   <button class="i" data-tool="laser" data-i="laser" title="Laser pointer, not saved (Y)"></button>
-  <button class="i" id="bGear" data-i="gear" title="Drawing settings"></button>
+  <button class="i" id="bGear" data-i="gear" title="Drawing settings · Smoothing and point spacing"></button>
   <span class="sep"></span>
   <button class="i" data-tool="line" data-i="line" title="Line"></button><button class="i" data-tool="arrow" data-i="arrow" title="Arrow"></button><button class="i" data-tool="rect" data-i="rect" title="Box"></button><button class="i" data-tool="ellipse" data-i="ellipse" title="Circle"></button><button class="i" data-tool="text" data-i="text" title="Text"></button>
   <span class="sep"></span>
@@ -196,10 +205,15 @@ body.player{--r:0px}body.player:not(.present){--l:250px}body.player.nolist{--l:0
   <div id="list" class="scroll"></div>
 </aside>
 <div class="pop" id="pGear" hidden>
+  <div class="brushHeading"><strong>Brush &amp; pen</strong><button id="resetPath" title="Reset smoothing, point spacing and the preview">Reset</button></div>
+  <label class="brushRow">Smoothing <input type="range" min="0" max="100" step="1" data-p="stabilize" id="stabilize" aria-label="Smoothing"><output id="smoothValue" for="stabilize"></output></label>
+  <label class="brushRow" title="Minimum screen distance between input points. Zero keeps all points.">Point spacing <input type="range" min="0" max="40" step="1" data-p="spacing" id="spacing" aria-label="Point spacing"><output id="spacingValue" for="spacing"></output></label>
+  <canvas id="brushPreview" aria-label="Test strokes here" title="Try a stroke here. The dotted line shows your input."></canvas>
+  <div class="brushFooter"><span>Draw here to try it</span><label><input id="seePoints" type="checkbox"> Show points</label></div>
   <label>Tablet pressure changes size <input type="checkbox" data-p="pressure"></label>
   <label>Taper brush with mouse speed <input type="checkbox" data-p="taper"></label>
   <label>Eraser removes whole strokes <input type="checkbox" data-p="whole"></label>
-  <label>Smoothing <input type="range" min="0" max=".85" step=".05" data-p="smooth"></label></div>
+</div>
 <div class="pop" id="pGhost" hidden>
   <label>Drawings before <input type="number" min="0" max="10" data-p="gb"></label><label>Drawings after <input type="number" min="0" max="10" data-p="ga"></label>
   <label>Strength <input type="range" min=".05" max="1" step=".05" data-p="go"></label><label>Tint red before, green after <input type="checkbox" data-p="gt"></label></div>
@@ -595,6 +609,7 @@ function drawShape(x, s, tint) {
   if (s.t === 'pen' || s.t === 'erase') {
     if (p.length === 1) { x.arc(a[0], a[1], s.s * (a[2] ?? 1) / 2, 0, 7); x.fill(); }
     else if (a[2] != null) penBody(x, s);
+    else if (s.sampled) { x.moveTo(a[0],a[1]); for (let i=1;i<p.length;i++) x.lineTo(p[i][0],p[i][1]); x.stroke(); }
     else { x.moveTo(a[0], a[1]); for (let i = 1; i < p.length - 1; i++) x.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2); x.lineTo(b[0], b[1]); x.stroke(); }
   } else if (s.t === 'rect') x.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
   else if (s.t === 'ellipse') { x.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2, Math.abs(b[1] - a[1]) / 2, 0, 0, 7); x.stroke(); }
@@ -606,12 +621,16 @@ function drawShape(x, s, tint) {
   }
   x.restore();
 }
+const taperedPaths = new WeakMap();
 function penBody(x, s) {                 // tapered strokes: one filled shape, so opacity stays even
-  const path = new Path2D(), p = s.p;
+  const cached = taperedPaths.get(s);
+  if (cached && cached.points === s.p && cached.size === s.s) return x.fill(cached.path);
+  const path = new Path2D(), p = s.p;   // addPath per piece: one long hand-built path is far slower to fill
   for (let i = 0; i < p.length; i++) {
     const [ax, ay, ap] = p[i], r = Math.max(.2, s.s * ap / 2), dot = new Path2D(); dot.arc(ax, ay, r, 0, Math.PI * 2); path.addPath(dot);
     if (i) { const [bx, by, bp] = p[i - 1], q = Math.max(.2, s.s * bp / 2), d = Math.hypot(ax - bx, ay - by); if (d > .01) { const nx = (by - ay) / d, ny = (ax - bx) / d, seg = new Path2D(); seg.moveTo(bx - nx * q, by - ny * q); seg.lineTo(ax - nx * r, ay - ny * r); seg.lineTo(ax + nx * r, ay + ny * r); seg.lineTo(bx + nx * q, by + ny * q); seg.closePath(); path.addPath(seg); } }
   }
+  taperedPaths.set(s, {points:p,size:s.s,path});
   x.fill(path);
 }
 // Eraser strokes only cut the drawing they belong to, so such frames are built on their own layer.
@@ -625,6 +644,7 @@ function drawInk(x, shapes, tint, alpha = 1) {
 const on = id => $(id).getAttribute('aria-pressed') === 'true';
 function paint() { if (painting) return; painting = true; requestAnimationFrame(() => { painting = false; paintInk(); drawTimeline(); }); }
 function paintInk() {
+  updateBrush(live);
   const d = devicePixelRatio || 1, W = Math.round(stage.clientWidth * d), H = Math.round(stage.clientHeight * d);
   if (ink.width !== W || ink.height !== H) { ink.width = W; ink.height = H; }
   const x = ink.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
@@ -668,6 +688,115 @@ function widthAt(e, p, prev) {           // tablet pressure, or mouse speed for 
   if (!prefs.taper) return 1; if (!prev) return .45;
   const v = Math.hypot(p[0] - prev[0], p[1] - prev[1]) * V.s; return prev[2] + (clamp(1.15 - v / 45, .3, 1) - prev[2]) * .25;
 }
+// Brush geometry is finalized once, in media coordinates, for exports, copy/paste and hit testing.
+function selectPoints(raw,gap){
+ if(!gap||raw.length<3)return raw;
+ const kept=[raw[0]];
+ for(let i=1;i<raw.length-1;i++){
+  const a=kept.at(-1),p=raw[i];
+  if((p.x-a.x)**2+(p.y-a.y)**2>=gap*gap)kept.push(p);
+ }
+ const end=raw.at(-1);
+ // Preserve a turning point on short out-and-back flicks that fit inside the threshold.
+ if(kept.length===1){
+  const start=kept[0], dist=p=>Math.hypot(p.x-start.x,p.y-start.y);
+  const far=raw.reduce((a,b)=>dist(a)>dist(b)?a:b);
+  if(dist(far)>2*dist(end))kept.push(far);
+ }
+ if(kept.at(-1)!==end)kept.push(end);
+ return kept;
+}
+// Interpolate between retained samples. Limit tangents at tight corners and short final segments.
+function interpolate(pts){
+ if(pts.length<3)return pts;
+ const out=[pts[0]],last=pts.length-1;
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const slopes=pts.map((p,i)=>{
+  const a=pts[Math.max(0,i-1)],b=pts[Math.min(last,i+1)];
+  const u=distance(a,p),v=distance(p,b);
+  const k=i===0||i===last?1:Math.min(u,v)/(u+v||1);
+  return {x:k*(b.x-a.x),y:k*(b.y-a.y)};
+ });
+ for(let i=0;i<last;i++){
+  const a=pts[i],b=pts[i+1],m=slopes[i],n=slopes[i+1];
+  const steps=Math.min(4096,Math.ceil(distance(a,b)/2));
+  for(let j=1;j<steps;j++){
+   const t=j/steps,s=1-t,h=t*t*(3-2*t),l=s*s*t,r=-s*t*t;
+   out.push({x:a.x+(b.x-a.x)*h+m.x*l+n.x*r,y:a.y+(b.y-a.y)*h+m.y*l+n.y*r, w:a.w+(b.w-a.w)*t});
+  }
+  out.push(b);
+ }
+ return out;
+}
+// Coordinates are screen pixels. Equal distances give slow and fast strokes comparable smoothing.
+function smoothPoints(raw,amount){
+ if(raw.length<3||!amount) return raw;
+ const radius=2+amount*22, step=1.6;
+ const points=[raw[0]];
+ let left=step;
+ for(let i=1;i<raw.length;i++){
+  const a=raw[i-1], b=raw[i], dx=b.x-a.x,dy=b.y-a.y, d=Math.hypot(dx,dy);
+  if(!d) continue;
+  for(;left<=d;left+=step)points.push({x:a.x+dx*left/d,y:a.y+dy*left/d,w:a.w+(b.w-a.w)*left/d});
+  left-=d;
+ }
+ const last=raw.at(-1), tail=points.at(-1);
+ if(Math.hypot(last.x-tail.x,last.y-tail.y)>.1)points.push(last);
+ else if(points.length>1)points[points.length-1]=last;
+ else return raw;
+ // Symmetric weighted average keeps the line centered on the pen path. Anchor both ends.
+ const n=points.length, windowSize=Math.ceil(radius/step);
+ return points.map((p,i)=>{
+  const k=Math.min(windowSize,i,n-1-i);
+  if(!k)return p;
+  let x=0,y=0,width=0,sum=0;
+  for(let j=-k;j<=k;j++){
+   const q=points[i+j], w=k+1-Math.abs(j);
+   x+=q.x*w;y+=q.y*w;width+=q.w*w;sum+=w;
+  }
+  return {w:p.w+(width/sum-p.w)*amount,x:p.x+(x/sum-p.x)*Math.min(1,amount*2),y:p.y+(y/sum-p.y)*Math.min(1,amount*2)};
+ });
+}
+
+function brushPath(raw, spacing, strength) {
+  const kept = selectPoints(raw, spacing);
+  const path = smoothPoints(spacing ? interpolate(kept) : kept, strength);
+  return {kept, path};
+}
+// Drop points that change the outline by less than a tenth of a screen pixel, so long strokes stay quick to draw and small to save.
+function thinPath(pts, half) {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length), todo = [[0, pts.length - 1]]; keep[0] = keep[pts.length - 1] = 1;
+  while (todo.length) {
+    const [i, j] = todo.pop(), a = pts[i], b = pts[j], dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy; let worst = .1, at = 0;
+    for (let k = i + 1; k < j; k++) {
+      const p = pts[k], t = len ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len, 0, 1) : 0;
+      const off = Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t) + Math.abs(p.w - a.w - (b.w - a.w) * t) * half;
+      if (off > worst) { worst = off; at = k; }
+    }
+    if (at) { keep[at] = 1; todo.push([i, at], [at, j]); }
+  }
+  return pts.filter((p, i) => keep[i]);
+}
+function recordBrush(l, e, p) {
+  const last = l.raw.at(-1);
+  if (p[0] === last[0] && p[1] === last[1]) return;
+  // A pen lift reports zero pressure even when the last contact had full pressure.
+  if (last[2] != null) p.push(e.type === 'pointerup' ? last[2] : widthAt(e,p,last));
+  l.raw.push(p);
+  l.pendingPath = true;
+}
+function updateBrush(l) {
+  if (!l?.pendingPath || l.straight) return;
+  l.pendingPath = false;
+  const scale = l.scale, variable = l.raw[0][2] != null;
+  const points = l.raw.map(([x,y,w]) => ({x:x*scale,y:y*scale,w:w ?? 1}));
+  const path = thinPath(brushPath(points, l.spacing, l.strength).path, variable ? l.shape.s * scale / 2 : 0);
+  const round = v => Math.round(v * 100) / 100;
+  l.shape.p = path.map(p => variable ? [round(p.x/scale),round(p.y/scale),Math.round(p.w*1000)/1000] : [round(p.x/scale),round(p.y/scale)]);
+  l.shape.p[0] = l.raw[0];
+  l.shape.p[l.shape.p.length-1] = l.raw.at(-1);
+}
 function sampleColor(p) {
   if (p[0] < 0 || p[1] < 0 || p[0] >= R.w || p[1] >= R.h) return; const c = el('canvas', { width: 1, height: 1 }), x = c.getContext('2d'); x.translate(-Math.floor(p[0]), -Math.floor(p[1])); x.drawImage(mediaEl(), 0, 0, R.w, R.h); drawInk(x, inkAt(cur));
   setColor('#' + [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join(''));
@@ -695,6 +824,10 @@ ink.addEventListener('pointerdown', e => {
     const free = ['brush', 'pen', 'erase'].includes(tool); live.free = free;
     if (tool === 'brush') p.push(+widthAt(e, p, null).toFixed(2));
     live.shape = { t: tool === 'brush' ? 'pen' : tool, c: color, s: brush(), o: $('alpha').value / 100, p: [p] };
+    if (tool === 'brush' || tool === 'pen') {
+      live.raw = [p]; live.scale = V.s; live.spacing = prefs.spacing; live.strength = prefs.stabilize / 100;
+      live.shape.sampled = true;
+    }
   }
   paint();
 });
@@ -709,8 +842,9 @@ ink.addEventListener('pointermove', e => {
     let p = pt(c);
     if (live.laser) trail.push([...p, performance.now()]);
     else if (live.gone) erase(p);
+    else if (live.raw && !e.shiftKey && !live.straight) recordBrush(live,c,p);
     else if (live.free && !e.shiftKey && !live.straight) {
-      const q = live.shape.p.at(-1), k = 1 - prefs.smooth; p = [q[0] + (p[0] - q[0]) * k, q[1] + (p[1] - q[1]) * k];
+      const q = live.shape.p.at(-1), k = 1 - clamp(prefs.smooth ?? .2, 0, .85); p = [q[0] + (p[0] - q[0]) * k, q[1] + (p[1] - q[1]) * k];
       if (Math.hypot(p[0] - q[0], p[1] - q[1]) > .8 / V.s) { if (q[2] != null) p.push(+widthAt(c, p, q).toFixed(2)); live.shape.p.push(p); }
     } else {
       const a = live.shape.p[0]; if (live.free) { live.straight = true; if (a[2] != null) { a[2] = 1; p.push(1); } } else if (e.shiftKey) constrain(a, p);
@@ -726,6 +860,10 @@ function constrain(a, p) {
 }
 function endInk(e) {
   if (!live || e.pointerId !== live.id) return; const l = live; live = null;
+  if (l.raw && !l.straight) {
+    if (e.type === 'pointerup') recordBrush(l,e,pt(e));
+    updateBrush(l);
+  }
   if (l.tap && e.type === 'pointerup' && Math.hypot(e.clientX - l.tap[0], e.clientY - l.tap[1]) < 4) clicks.bPlay();
   if (l.gone && l.gone.size) setInk(l.frame, inkAt(l.frame).filter(s => !l.gone.has(s)));
   else if (l.crop) { setTool(lastTool); if (l.crop[2] > 8 && l.crop[3] > 8) setCrop(l.crop); }
@@ -914,7 +1052,7 @@ function cleanReview(r) {                // backups are files, so check every fi
   out.notes = (r.notes || []).map(n => ({ id: String(n.id || uid()), frame: num(n.frame, 0), text: String(n.text ?? ''), done: !!n.done, at: num(n.at, 0), images: (Array.isArray(n.images) ? n.images : []).filter(i => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(i)) }));
   out.section = typeof r.section === 'string' ? r.section : '';
   out.crop = Array.isArray(r.crop) && r.crop.length === 4 && r.crop.every(Number.isFinite) && r.crop[2] > 0 && r.crop[3] > 0 ? r.crop : null;
-  for (const [f, l] of Object.entries(r.ink || {})) { const ok = (Array.isArray(l) ? l : []).filter(s => s && Array.isArray(s.p) && s.p.length && s.p.every(p => Array.isArray(p) && p.every(Number.isFinite)) && (s.t !== 'text' || typeof s.text === 'string')).map(s => ({ t: s.t, c: String(s.c), s: num(s.s, 5), o: num(s.o, 1), p: s.p, ...(s.t === 'text' ? { text: s.text } : {}) })); if (/^\d+$/.test(f) && ok.length) out.ink[f] = ok; }
+  for (const [f, l] of Object.entries(r.ink || {})) { const ok = (Array.isArray(l) ? l : []).filter(s => s && Array.isArray(s.p) && s.p.length && s.p.every(p => Array.isArray(p) && p.every(Number.isFinite)) && (s.t !== 'text' || typeof s.text === 'string')).map(s => ({ t: s.t, c: String(s.c), s: num(s.s, 5), o: num(s.o, 1), p: s.p, ...(s.sampled === true ? {sampled:true} : {}), ...(s.t === 'text' ? { text: s.text } : {}) })); if (/^\d+$/.test(f) && ok.length) out.ink[f] = ok; }
   return out;
 }
 $('pickJson').onchange = async e => {
@@ -946,7 +1084,10 @@ const ICON = {
 function icon(b, name) { const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[name]); s.append(p); b.replaceChildren(s); }
 for (const b of document.querySelectorAll('[data-i]')) { icon(b, b.dataset.i); b.ariaLabel = b.title; }
 
-const prefs = Object.assign({ pressure: true, taper: true, whole: false, smooth: .2, gb: 2, ga: 2, go: .4, gt: true, paper: 50, a: '#ff2a1f', b: '#ffffff', vol: 1 }, (() => { try { return JSON.parse(localStorage.getItem('lr-prefs')) || {}; } catch (e) { return {}; } })());
+const prefs = Object.assign({ pressure: true, taper: true, whole: false, stabilize: 60, spacing: 8, gb: 2, ga: 2, go: .4, gt: true, paper: 50, a: '#ff2a1f', b: '#ffffff', vol: 1 }, (() => { try { return JSON.parse(localStorage.getItem('lr-prefs')) || {}; } catch (e) { return {}; } })());
+for (const [key, fallback, max] of [['stabilize',60,100],['spacing',8,40]]) {
+  prefs[key] = Number.isFinite(prefs[key]) ? clamp(Math.round(prefs[key]),0,max) : fallback;
+}
 const savePrefs = () => localStorage.setItem('lr-prefs', JSON.stringify(prefs));
 for (const i of document.querySelectorAll('[data-p]')) {
   const k = i.dataset.p, box = i.type === 'checkbox'; box ? i.checked = prefs[k] : i.value = prefs[k];
@@ -954,8 +1095,63 @@ for (const i of document.querySelectorAll('[data-p]')) {
 }
 $('paperN').textContent = prefs.paper + '%';
 
+// A scratch pad in the settings popup lets the artist tune the brush without changing a review.
+const brushPad = $('brushPreview');
+let trial = [], trialId = null, padFrame = 0;
+function drawBrushPad() {
+  padFrame = 0;
+  const w = brushPad.clientWidth, h = brushPad.clientHeight, d = devicePixelRatio || 1;
+  if (!w || !h) return;
+  brushPad.width = Math.round(w*d); brushPad.height = Math.round(h*d);
+  const x = brushPad.getContext('2d'); x.scale(d,d);
+  const input = trial.length ? trial.map(p => ({x:p.x*w,y:p.y*h,w:1})) :
+    Array.from({length:150},(_,i) => ({x:12+(w-24)*i/149,y:h*.5+21*Math.sin(i*.077)+2.2*Math.sin(i*1.81)+1.4*Math.cos(i*2.75),w:1}));
+  const {kept,path} = brushPath(input,prefs.spacing,prefs.stabilize/100);
+  const line = (pts,width,style) => {
+    x.beginPath(); x.lineCap = x.lineJoin = 'round'; x.lineWidth=width; x.strokeStyle=style;
+    x.moveTo(pts[0].x,pts[0].y);
+    for(const p of pts)x.lineTo(p.x,p.y);
+    x.stroke();
+  };
+  x.setLineDash([2,3]); line(input,1.2,'#adb9bf99'); x.setLineDash([]);
+  line(path,3,'#ffb43b');
+  if ($('seePoints').checked) for(const p of kept) {
+    x.beginPath(); x.arc(p.x,p.y,2.25,0,Math.PI*2); x.fillStyle='#fff'; x.fill();
+    x.lineWidth=1; x.strokeStyle='#151718'; x.stroke();
+  }
+}
+function refreshBrushPad(){
+  $('smoothValue').value = prefs.stabilize + '%';
+  $('spacingValue').value = prefs.spacing + ' px';
+  if (!padFrame && !$('pGear').hidden) padFrame=requestAnimationFrame(drawBrushPad);
+}
+function trialPoint(e){
+  if (e.pointerId!==trialId) return;
+  const r=brushPad.getBoundingClientRect();
+  for (const p of [...(e.getCoalescedEvents?.() || []),e]) {
+    const u=(p.clientX-r.left)/r.width, v=(p.clientY-r.top)/r.height;
+    if(trial.at(-1)?.x!==u || trial.at(-1)?.y!==v)trial.push({x:u,y:v});
+  }
+  refreshBrushPad();
+}
+brushPad.onpointerdown=e=>{
+  if(e.button!==0 || trialId!==null)return;
+  brushPad.setPointerCapture(e.pointerId); trialId=e.pointerId; trial=[];trialPoint(e);
+};
+brushPad.onpointermove=trialPoint;
+brushPad.onpointerup=e=>{if(e.pointerId===trialId){trialPoint(e);trialId=null;}};
+brushPad.onlostpointercapture=brushPad.onpointercancel=e=>{if(e.pointerId===trialId)trialId=null;};
+$('pGear').addEventListener('input', refreshBrushPad);
+$('pGear').addEventListener('keydown', e=>{
+  if ((e.target.type==='range' && ['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home','End'].includes(e.key)) || e.key===' ') e.stopPropagation();
+});
+$('resetPath').onclick=()=>{
+  $('stabilize').value=prefs.stabilize=60; $('spacing').value=prefs.spacing=8;
+  trial=[]; $('seePoints').checked=false; savePrefs(); refreshBrushPad();
+};
+refreshBrushPad();
 let openedPop = null;
-function openPop(id, btn) { const p = $(id); if (openedPop === id) return closePop(); closePop(); p.hidden = false; const b = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = clamp(b.left, 6, innerWidth - w - 6) + 'px'; p.style.top = (b.bottom + h + 8 < innerHeight ? b.bottom + 6 : b.top - h - 6) + 'px'; openedPop = id; }
+function openPop(id, btn) { const p = $(id); if (openedPop === id) return closePop(); closePop(); p.hidden = false; const b = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = clamp(b.left, 6, innerWidth - w - 6) + 'px'; p.style.top = clamp(b.bottom + h + 8 < innerHeight || b.top < h + 6 ? b.bottom + 6 : b.top - h - 6,6,innerHeight-h-6) + 'px'; openedPop = id; }
 function closePop() { if (openedPop) $(openedPop).hidden = true; openedPop = null; }
 addEventListener('pointerdown', e => { if (openedPop && !e.target.closest('.pop') && !e.target.closest('button')) closePop(); if (!e.target.closest('#pie,#ink')) closePie(); }, true);
 
@@ -998,7 +1194,7 @@ const clicks = {
   bIn: () => setRange('in', cur), bOut: () => setRange('out', cur), bClr: clearRange, bLoop: toggleLoop,
   bUndo: undoLast, bRedo: redoLast, bSwap: swapColors, bCut: cutInk, bCopy: copyInk, bPaste: pasteInk, bDel: deleteInk,
   bShow: () => toggle('bShow'), bGhost: () => toggle('bGhost'), bHold: () => toggle('bHold'), bFlip: mirror, bGray: () => { toggle('bGray'); layout(); }, bMute: toggleMute, bFull: () => full(false),
-  bGear: () => openPop('pGear', $('bGear')), bPaper: () => { if (!on('bPaper')) toggle('bPaper'); openPop('pPaper', $('bPaper')); }, bCrop: () => openPop('pCrop', $('bCrop')), bZoom: () => openPop('pZoom', $('bZoom')),
+  bGear: () => { openPop('pGear', $('bGear')); refreshBrushPad(); }, bPaper: () => { if (!on('bPaper')) toggle('bPaper'); openPop('pPaper', $('bPaper')); }, bCrop: () => openPop('pCrop', $('bCrop')), bZoom: () => openPop('pZoom', $('bZoom')),
   cropDraw: () => { closePop(); if (ready) { setTool('crop'); toast('Drag a box on the picture.'); } }, cropOff: () => { closePop(); if (ready && R.crop) setCrop(null); },
   zFit: () => { fit(); closePop(); }, z100: () => { zoom100(); closePop(); }, zIn: () => zoomAt(1.25), zOut: () => zoomAt(.8), bAdd: addNote
 };

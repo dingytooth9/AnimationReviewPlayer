@@ -29,6 +29,7 @@ static class Launcher
             if (!Directory.Exists(data))
                 data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name, "Data");
             Directory.CreateDirectory(data);
+            ClearDownloads(data);
 
             string url = new Uri(page).AbsoluteUri + "#player";
             if (args.Length > 0 && File.Exists(args[0]))
@@ -36,6 +37,7 @@ static class Launcher
 
             // File access lets the page read the video it was asked to open. The page's own policy blocks all network use.
             string line = "--app=" + url + " \"--user-data-dir=" + data + "\" --no-first-run --no-default-browser-check --disable-sync"
+                + " --disable-component-update --disable-background-networking"   // or the browser downloads over 250 MB of its own extras
                 + " --allow-file-access-from-files --autoplay-policy=no-user-gesture-required";
             string extra = Environment.GetEnvironmentVariable("ARP_EXTRA_FLAGS");   // used by automated tests
             if (!string.IsNullOrEmpty(extra)) line += " " + extra;
@@ -43,6 +45,20 @@ static class Launcher
             KeepIconSharp();
         }
         catch (Exception e) { Tell("The app could not start: " + e.Message); }
+    }
+
+    // Extras the browser downloaded for itself before this app told it not to, and its usage logs. Notes, drawings and clips
+    // are in "Default", which is never touched. Only names on this list are removed, and only while no window is open.
+    static readonly string[] Downloads = { "component_crx_cache", "extensions_crx_cache", "ProvenanceData", "ProvenanceDataTensors", "ProvenanceDataAllowList",
+        "BrowserMetrics", "Edge Wallet", "Edge Shopping", "Edge Entity Extraction", "Edge Sidebar", "Edge Signal Triggers", "Edge Notifications", "Edge3pSerp",
+        "EdgeLanguageDetectionModel", "EdgeOptimizationGuideModelsManifest", "EdgeArbitration", "EdgeSODALanguagePacks", "Speech Recognition", "Subresource Filter",
+        "hyphen-data", "Typosquatting", "ZxcvbnData", "Trust Protection Lists", "Domain Actions", "Well Known Domains", "EADPData Component", "WorkspacesNavigationComponent" };
+    static void ClearDownloads(string data)
+    {
+        try { string lockfile = Path.Combine(data, "lockfile"); if (File.Exists(lockfile)) using (File.Open(lockfile, FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+        catch (Exception) { return; }   // a window is open
+        foreach (string name in Downloads)
+            try { string d = Path.Combine(data, name); if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception) { }   // only wasted space; try again next time
     }
 
     static string FindBrowser()

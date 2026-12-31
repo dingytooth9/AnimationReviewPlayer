@@ -6,7 +6,7 @@ A Windows video player for animators. Step through a shot frame by frame, press 
 
 ## Install
 
-1. Download [AnimationReviewPlayer-Setup-1.1.3.exe](../../raw/HEAD/AnimationReviewPlayer-Setup-1.1.3.exe).
+1. Download [AnimationReviewPlayer-Setup-1.1.4.exe](../../raw/HEAD/AnimationReviewPlayer-Setup-1.1.4.exe).
 2. Run it. It installs for you only and does not need administrator rights.
 3. Start **Animation Review Player** from the Start menu. To play a video from Explorer, right-click it and choose **Open with**.
 
@@ -39,7 +39,7 @@ The page's security policy blocks all network access. The launcher allows it to 
 **Moving from an older copy:** close it, then run the installer with the location of its `data` folder:
 
 ```powershell
-& ".\AnimationReviewPlayer-Setup-1.1.3.exe" "/import=C:\path\to\old\data"
+& ".\AnimationReviewPlayer-Setup-1.1.4.exe" "/import=C:\path\to\old\data"
 ```
 
 ## Build
